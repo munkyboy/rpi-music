@@ -19,7 +19,7 @@ sed -i 's: init=/usr/lib/raspberrypi-sys-mods/firstboot::' /boot/cmdline.txt
 raspi-config nonint do_configure_keyboard us
 
 # set hostname
-raspi-config nonint do_hostname pi-homebridge
+raspi-config nonint do_hostname pi-music
 
 # this service wants to create a user on boot
 systemctl disable userconfig.service
