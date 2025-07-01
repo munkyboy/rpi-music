@@ -25,3 +25,19 @@ echo "127.0.0.1 pi-music" >> /etc/hosts
 echo <<-EOF >> /etc/sysctl.d/00_disable_ipv6.conf
 net.ipv6.conf.all.disable_ipv6=1
 EOF
+
+# turn off wlan power saving
+cat <<-'EOF' > /etc/systemd/system/disable-powersave.service
+[Unit]
+Description=Set WiFi power save off
+After=sys-subsystem-net-devices-wlan0.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/sbin/iw dev wlan0 set power_save off
+
+[Install]
+WantedBy=sys-subsystem-net-devices-wlan0.device
+EOF
+systemctl enable disable-powersave.service
