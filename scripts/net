@@ -12,6 +12,8 @@ network={
 }
 EOF
 
+raspi-config nonint do_wifi_country US
+
 mkdir -p /var/lib/systemd/rfkill/
 echo 0 > /var/lib/systemd/rfkill/platform-3f300000.mmcnr:wlan
 echo 0 > /var/lib/systemd/rfkill/platform-fe300000.mmcnr:wlan
