@@ -1,22 +1,19 @@
 #!/usr/bin/env bash
 set -eo pipefail
 
-cat <<-EOF >> /etc/wpa_supplicant/wpa_supplicant.conf
-country=US
+apt-get install -yq vlan
+cat <<-EOF >> /etc/network/interfaces.d/eth0.10
+auto eth0
+iface eth0 inet manual
 
-network={
-    ssid="${WIFI_SSID}"
-    scan_ssid=1
-    key_mgmt=WPA-PSK
-    psk="${WIFI_PASSWORD}"
-}
+auto eth0.10
+iface eth0.10 inet dhcp
+    vlan-raw-device eth0
+    vlan-id 10
 EOF
 
-raspi-config nonint do_wifi_country US
-
-mkdir -p /var/lib/systemd/rfkill/
-echo 0 > /var/lib/systemd/rfkill/platform-3f300000.mmcnr:wlan
-echo 0 > /var/lib/systemd/rfkill/platform-fe300000.mmcnr:wlan
+# Turn off wifi
+echo "dtoverlay=disable-wifi" >> /boot/firmware/config.txt
 
 echo "pi-music" > /etc/hostname
 echo "127.0.0.1 pi-music" >> /etc/hosts
@@ -25,19 +22,3 @@ echo "127.0.0.1 pi-music" >> /etc/hosts
 echo <<-EOF >> /etc/sysctl.d/00_disable_ipv6.conf
 net.ipv6.conf.all.disable_ipv6=1
 EOF
-
-# turn off wlan power saving
-cat <<-'EOF' > /etc/systemd/system/disable-powersave.service
-[Unit]
-Description=Set WiFi power save off
-After=sys-subsystem-net-devices-wlan0.device
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/sbin/iw dev wlan0 set power_save off
-
-[Install]
-WantedBy=sys-subsystem-net-devices-wlan0.device
-EOF
-systemctl enable disable-powersave.service
