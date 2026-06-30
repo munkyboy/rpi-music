@@ -26,7 +26,7 @@ amp-httpd/target/amp-httpd-rpi:
 SSH_PUB_KEY ?= $(HOME)/.ssh/id_rsa.pub
 target/rpi.img: rpi.pkr.hcl $(wildcard scripts/*) target/librespot $(wildcard *.auto.pkrvars.hcl) amp-httpd/target/amp-httpd-rpi target/shairport-sync target/nqptp
 	@mkdir -p target
-	docker run --rm -it \
+	docker run --rm -i \
 		--privileged -v /dev:/dev \
 		-v rpi-music-packer-cache:/tmp/packer_cache \
 		-e PACKER_CACHE_DIR=/tmp/packer_cache \
