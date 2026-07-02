@@ -15,14 +15,14 @@ variable "tz" {
 
 # Example: https://github.com/mkaczanowski/packer-builder-arm/blob/master/boards/raspberry-pi/raspbian-resize.json
 source "arm" "rpi" {
-  file_urls             = ["https://downloads.raspberrypi.com/raspios_lite_arm64/images/raspios_lite_arm64-2024-03-15/2024-03-15-raspios-bookworm-arm64-lite.img.xz"]
+  file_urls             = ["https://downloads.raspberrypi.com/raspios_oldstable_lite_arm64/images/raspios_oldstable_lite_arm64-2026-06-19/2026-06-18-raspios-bookworm-arm64-lite.img.xz"]
   file_target_extension = "xz"
   file_unarchive_cmd    = ["xz", "-d", "$ARCHIVE_PATH"]
   file_checksum_type    = "sha256"
-  file_checksum         = "58a3ec57402c86332e67789a6b8f149aeeb4e7bb0a16c9388a66ea6e07012e45"
+  file_checksum         = "df4c6fb0b625204a09ce587f35f01b4d6375cb3ee0f05df71a0eca6c7aeb8f8f"
   image_build_method    = "resize"
   image_path            = "/opt/build.img"
-  image_size            = "3G"
+  image_size            = "6G"
   image_type            = "dos"
   image_partitions {
     name         = "boot"

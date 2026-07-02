@@ -33,7 +33,7 @@ target/rpi.img: rpi.pkr.hcl $(wildcard scripts/*) target/librespot $(wildcard *.
 		-e PACKER_LOG=1 \
 		-v $(SSH_PUB_KEY):/root/.ssh/id_rsa.pub \
 		-v $(PWD):/build --workdir /build \
-		mkaczanowski/packer-builder-arm:1.0.9 \
+		mkaczanowski/packer-builder-arm@sha256:10ab5776e48a46c53b9791ae8a0d67229a1de312c37769b67b25ab453574b79f \
 		build -on-error=ask .
 
 clean:
