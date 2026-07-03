@@ -1,26 +1,97 @@
 #!/usr/bin/env bash
 set -eo pipefail
 
-apt-get install -yq vlan
-mkdir -p /etc/network/interfaces.d
-cat <<-EOF >> /etc/network/interfaces.d/eth0.10
-auto eth0
-iface eth0 inet manual
+# Use systemd-networkd instead of the Bookworm default (NetworkManager).
+# The config below is pure on-disk state, so it persists to real hardware;
+# we only enable/disable units (chroot-safe) and never start daemons here.
+mkdir -p /etc/systemd/network
 
-auto eth0.10
-iface eth0.10 inet dhcp
-    vlan-raw-device eth0
-    vlan-id 10
+# Parent interface: no IP of its own, just carries the VLAN.
+# RequiredForOnline=no so networkd-wait-online doesn't block on this link
+# (it never gets a routable address); network-online.target is gated on the
+# VLAN interface instead.
+cat <<-EOF > /etc/systemd/network/10-eth0.network
+[Match]
+Name=eth0
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+VLAN=eth0.10
+LinkLocalAddressing=no
 EOF
 
-# Turn off wifi
-mkdir -p /boot/firmware
-echo "dtoverlay=disable-wifi" >> /boot/firmware/config.txt
+# VLAN device definition (kernel loads the 8021q module automatically).
+cat <<-EOF > /etc/systemd/network/10-eth0.10.netdev
+[NetDev]
+Name=eth0.10
+Kind=vlan
+
+[VLAN]
+Id=10
+EOF
+
+# VLAN interface: DHCPv4 only. IPv6 is disabled on the interface so librespot
+# mdns doesn't advertise a v6 link-local-only address.
+cat <<-EOF > /etc/systemd/network/10-eth0.10.network
+[Match]
+Name=eth0.10
+
+[Link]
+RequiredForOnline=routable
+
+[Network]
+DHCP=ipv4
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+EOF
+
+systemctl enable systemd-networkd
+# network-online.target is backed by wait-online once NetworkManager is gone;
+# enable it explicitly so services with After=network-online.target unblock.
+systemctl enable systemd-networkd-wait-online
+systemctl disable NetworkManager
+
+# DNS: use the servers DHCP hands out on eth0.10. systemd-networkd learns them
+# from the lease (UseDNS=yes is the default) but does NOT write resolv.conf --
+# only systemd-resolved does, via its stub resolver. resolved is a separate
+# package on Bookworm and not on the Lite image, so install + enable it.
+apt-get install -yq systemd-resolved
+systemctl enable systemd-resolved
+
+# The resolved postinst repoints /etc/resolv.conf at its stub in /run, which
+# doesn't exist in the chroot -- that dangling link breaks DNS (and thus apt)
+# for the scripts after this one. Restore a working resolv.conf for the rest of
+# the build; the tmpfiles rule below makes hardware use the stub at boot anyway.
+rm -f /etc/resolv.conf
+cat <<-EOF > /etc/resolv.conf
+nameserver 1.1.1.1
+nameserver 8.8.8.8
+EOF
+
+# Point glibc at resolved's stub. Use tmpfiles (not ln during build) so we don't
+# clobber the build's bind-mounted resolv.conf -- that would break apt in the
+# scripts after this one. On hardware, resolved populates the stub path before
+# the symlink is used; the L+ recreates the link every boot regardless of what
+# the image shipped with.
+echo 'L+ /etc/resolv.conf - - - - /run/systemd/resolve/stub-resolv.conf' \
+  > /etc/tmpfiles.d/resolv.conf.conf
+
+# Turn off wifi. NOTE: during this chroot build the FAT boot partition is
+# mounted at /boot (see rpi.pkr.hcl), whereas a running Bookworm system mounts
+# it at /boot/firmware. So the firmware-read config.txt is /boot/config.txt HERE
+# -- writing to /boot/firmware/config.txt would create a file the firmware never
+# reads (which is why wlan0 kept appearing).
+echo "dtoverlay=disable-wifi" >> /boot/config.txt
+
+# Belt-and-suspenders: blacklist the Broadcom wifi driver so wlan0 never
+# registers even if the overlay isn't picked up. This kills both the radio
+# (brcmfmac) and its stack.
+cat <<-EOF > /etc/modprobe.d/disable-wifi.conf
+blacklist brcmfmac
+blacklist brcmutil
+EOF
 
 echo "pi-music" > /etc/hostname
 echo "127.0.0.1 pi-music" >> /etc/hosts
-
-# disable IPv6. Otherwise librespot mdns will include the v6 link local only address
-echo <<-EOF >> /etc/sysctl.d/00_disable_ipv6.conf
-net.ipv6.conf.all.disable_ipv6=1
-EOF
