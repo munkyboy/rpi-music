@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"fmt"
-	"math"
 	"regexp"
 	"strconv"
 	"sync"
@@ -155,18 +154,4 @@ func parseSingleZoneReply(b string) (int, error) {
 		return 0, err
 	}
 	return v, nil
-}
-
-func VolumeFromPercentage(v uint) uint {
-	if v > 100 {
-		return MaxVolume
-	}
-	return uint(math.Round(float64(v) / 100 * float64(MaxVolume)))
-}
-
-func VolumeToPercentage(v uint) uint {
-	if v > MaxVolume {
-		return 100
-	}
-	return uint(math.Round(float64(v) / float64(MaxVolume) * 100))
 }
