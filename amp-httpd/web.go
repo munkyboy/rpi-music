@@ -9,6 +9,9 @@ import (
 	"github.com/labstack/echo/v4/middleware"
 )
 
+// NewWeb builds the Echo server exposing the amp's HTTP API: per-zone
+// power/volume/source endpoints under /zones/:id, plus whole-amp power
+// control under /power.
 func NewWeb(amp *Amp) *echo.Echo {
 	e := echo.New()
 	e.Use(middleware.Logger())
@@ -34,6 +37,9 @@ type zone struct {
 	Source uint `form:"source"`
 }
 
+// setZone is middleware that binds the request's path and form parameters
+// into a zone value and stores it in the context under the "zone" key for
+// downstream handlers to read.
 func setZone(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		z := zone{}
@@ -45,6 +51,8 @@ func setZone(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
+// handleGetZonePower returns the power state ("true"/"false") of a zone.
+// If the amp is off it reports "false" rather than erroring.
 func handleGetZonePower(amp *Amp) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		z, _ := c.Get("zone").(zone)
@@ -58,6 +66,8 @@ func handleGetZonePower(amp *Amp) echo.HandlerFunc {
 	}
 }
 
+// handleSetZonePower sets a zone's power state from the bound zone's Power
+// field. Commands sent while the amp is off are silently ignored.
 func handleSetZonePower(amp *Amp) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		z, _ := c.Get("zone").(zone)
@@ -68,6 +78,8 @@ func handleSetZonePower(amp *Amp) echo.HandlerFunc {
 	}
 }
 
+// handleGetVolume returns a zone's current volume level. If the amp is off
+// it reports "0" rather than erroring.
 func handleGetVolume(amp *Amp) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		z, _ := c.Get("zone").(zone)
@@ -81,6 +93,8 @@ func handleGetVolume(amp *Amp) echo.HandlerFunc {
 	}
 }
 
+// handleSetZoneVolume sets a zone's volume from the bound zone's Volume
+// field. Commands sent while the amp is off are silently ignored.
 func handleSetZoneVolume(amp *Amp) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		z, _ := c.Get("zone").(zone)
@@ -91,6 +105,8 @@ func handleSetZoneVolume(amp *Amp) echo.HandlerFunc {
 	}
 }
 
+// handleGetSource returns the input source currently selected for a zone.
+// If the amp is off it reports "1" rather than erroring.
 func handleGetSource(amp *Amp) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		z, _ := c.Get("zone").(zone)
@@ -104,6 +120,8 @@ func handleGetSource(amp *Amp) echo.HandlerFunc {
 	}
 }
 
+// handleSetZoneSource sets a zone's input source from the bound zone's
+// Source field. Commands sent while the amp is off are silently ignored.
 func handleSetZoneSource(amp *Amp) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		z, _ := c.Get("zone").(zone)
@@ -114,9 +132,11 @@ func handleSetZoneSource(amp *Amp) echo.HandlerFunc {
 	}
 }
 
+// handleGetAmpPower reports whether the amp is powered on ("true"/"false")
+// by probing a single zone as a proxy for overall reachability.
 func handleGetAmpPower(amp *Amp) echo.HandlerFunc {
 	return func(c echo.Context) error {
-		// get power of any zone as a proxy for amp being on
+		// get power of zone 11 as a proxy for the amp being reachable
 		_, err := amp.GetPower(11)
 		if _, ok := err.(*AmpOffError); ok {
 			return c.String(http.StatusOK, "false\n")
@@ -127,6 +147,9 @@ func handleGetAmpPower(amp *Amp) echo.HandlerFunc {
 	}
 }
 
+// handleSetAmpPower powers the amp on or off by shelling out to the `amp`
+// helper. It expects a "power" form value of "1" (on) or "0" (off), then
+// issues a throwaway command to flush the serial device's initial prompt.
 func handleSetAmpPower(amp *Amp) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		power := c.FormValue("power")
@@ -147,6 +170,9 @@ func handleSetAmpPower(amp *Amp) echo.HandlerFunc {
 	}
 }
 
+// ignoreAmpOff treats an *AmpOffError as a non-error (nil), passing any
+// other error through unchanged. Used by setter handlers so writes issued
+// while the amp is off succeed silently.
 func ignoreAmpOff(err error) error {
 	if _, ok := err.(*AmpOffError); ok {
 		return nil
