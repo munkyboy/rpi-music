@@ -1,10 +1,11 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/tarm/serial"
@@ -91,7 +92,7 @@ func (amp *Amp) sendCommand(cmd string) error {
 	amp.Flush()
 	if _, err := amp.Write([]byte(cmd)); err != nil {
 		return err
-	} else if _, err := amp.readReply(len(cmd)); err != nil {
+	} else if _, err := amp.readReply(nil); err != nil {
 		return err
 	}
 	return nil
@@ -100,9 +101,10 @@ func (amp *Amp) sendCommand(cmd string) error {
 func (amp *Amp) sendSingleZoneInquiry(cmd string) (int, error) {
 	amp.mutex.Lock()
 	defer amp.mutex.Unlock()
+	amp.Flush()
 	if _, err := amp.Write([]byte(cmd)); err != nil {
 		return 0, err
-	} else if r, err := amp.readReply(len(cmd)); err != nil {
+	} else if r, err := amp.readReply(singleZoneReplyFormat); err != nil {
 		return 0, err
 	} else if v, err := parseSingleZoneReply(r); err != nil {
 		return 0, err
@@ -113,42 +115,63 @@ func (amp *Amp) sendSingleZoneInquiry(cmd string) (int, error) {
 
 var errorPattern *regexp.Regexp = regexp.MustCompile(`Command Error`)
 
-// The amp will echo back the command followed by a prompt so we need to know
-// the length of the command in order to extract the reply
-func (amp *Amp) readReply(cmdLen int) (reply string, err error) {
-	scanner := bufio.NewScanner(amp)
-	for scanner.Scan() {
-		reply = reply + scanner.Text() + "\n"
-	}
-	// fmt.Printf("got reply: %q\n", reply)
-	// when amp is off, our serial library is configured to timeout and will
-	// return an empty string. return an AppOffError in this case.
-	if len(reply) == 0 {
-		err = new(AmpOffError)
-		return
+// A full inquiry exchange on the wire echoes the command, then emits one
+// `#`-prefixed data record per matched zone, then a trailing prompt, e.g.:
+//
+//	?10CH\r\n#>11CH01\r\r\n#>12CH01\r\r\n...#>16CH01\r\r\n#>
+//	└─ echo ──┘└─ record ───┘└─ record ───┘         └ prompt
+//
+// Note the `#` prefixes each data line rather than only terminating the reply,
+// so it can't be used as an unambiguous end marker. Instead readReply stops as
+// soon as `done` matches a complete data record in the accumulated bytes; the
+// matched submatch(es) are the reply. Set commands emit no data record, so
+// they pass done == nil and read until the serial read timeout (io.EOF)
+// drains the echo. Stopping at the first complete record avoids waiting out
+// the read timeout on every inquiry.
+func (amp *Amp) readReply(done *regexp.Regexp) (reply string, err error) {
+	var raw strings.Builder
+	buf := make([]byte, 64)
+	for {
+		n, rerr := amp.Read(buf)
+		if n > 0 {
+			raw.Write(buf[:n])
+			if done != nil {
+				if m := done.FindStringSubmatch(raw.String()); m != nil {
+					return m[0], nil
+				}
+			}
+		}
+		if rerr != nil {
+			// io.EOF from a read timeout with no data means the amp never
+			// responded, which it does when powered off.
+			if rerr == io.EOF {
+				break
+			}
+			return "", rerr
+		}
 	}
 
-	if err = scanner.Err(); err != nil {
-		return
-	} else if errorPattern.MatchString(reply) {
-		err = fmt.Errorf("Command Error")
-		return
+	exchange := raw.String()
+	// When the amp is off our serial library times out and we read nothing.
+	if len(exchange) == 0 {
+		return "", new(AmpOffError)
 	}
-
-	if len(reply) > cmdLen {
-		// The +1 accounts for the prompt char (`#`)
-		reply = reply[cmdLen + 1:]
+	if errorPattern.MatchString(exchange) {
+		return "", fmt.Errorf("Command Error")
 	}
-	return
+	return exchange, nil
 }
 
-var singleZoneReplyFormat *regexp.Regexp = regexp.MustCompile(`^>\d{2}\w{2}(\d{2})\r`)
+// singleZoneReplyFormat matches one data record anywhere in the stream; the
+// leading `#` prompt is optional so it matches whether or not the prompt byte
+// has arrived yet.
+var singleZoneReplyFormat *regexp.Regexp = regexp.MustCompile(`#?>\d{2}\w{2}(\d{2})\r`)
 
 func parseSingleZoneReply(b string) (int, error) {
-	if !singleZoneReplyFormat.MatchString(b) {
+	matches := singleZoneReplyFormat.FindStringSubmatch(b)
+	if matches == nil {
 		return 0, fmt.Errorf("unknown reply format: %q", b)
 	}
-	matches := singleZoneReplyFormat.FindStringSubmatch(b)
 	v, err := strconv.Atoi(matches[1])
 	if err != nil {
 		return 0, err
