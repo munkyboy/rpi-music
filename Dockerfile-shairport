@@ -1,14 +1,33 @@
 FROM buildpack-deps:bookworm-scm
 
 RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends build-essential git xmltoman autoconf automake libtool \
-    libpopt-dev libconfig-dev libasound2-dev avahi-daemon libavahi-client-dev libssl-dev libsoxr-dev \
-    libplist-dev libsodium-dev libavutil-dev libavcodec-dev libavformat-dev uuid-dev libgcrypt-dev xxd
+ && DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
+    build-essential \
+    git \
+    autoconf \
+    automake \
+    libtool \
+    libpopt-dev \
+    libconfig-dev \
+    libasound2-dev \
+    avahi-daemon \
+    libavahi-client-dev \
+    libssl-dev \
+    libsoxr-dev \
+    libplist-dev \
+    libsodium-dev \
+    uuid-dev \
+    libgcrypt-dev \
+    xxd \
+    libplist-utils \
+    libavutil-dev \
+    libavcodec-dev \
+    libavformat-dev
 
 # build nqptp
 RUN mkdir -p /opt/src \
  && cd /opt/src \
- && COMMIT=3fc432d7c1805925ecd89a05c266517ff39529a7 \
+ && COMMIT=1.2.8 \
  && git clone https://github.com/mikebrady/nqptp.git \
  && cd nqptp \
  && git checkout $COMMIT \
@@ -19,7 +38,7 @@ RUN mkdir -p /opt/src \
 
 # build shairport-sync
 RUN cd /opt/src \
- && COMMIT=b178e0e0a5dc631e267920cd84e909b3f14a4285 \
+ && COMMIT=5.1 \
  && git clone https://github.com/mikebrady/shairport-sync.git \
  && cd shairport-sync \
  && git checkout $COMMIT \
