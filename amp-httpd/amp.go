@@ -22,7 +22,7 @@ func (m *AmpOffError) Error() string {
 }
 
 // real max is 38 but we don't want to blow speakers
-const MaxVolume uint = 20
+const MaxVolume uint = 38
 
 func NewAmp(d *serial.Port) *Amp {
 	return &Amp{d, sync.Mutex{}}
