@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := target/amp-httpd-rpi
-.PHONY: clean fmt
+.PHONY: clean fmt deploy
 
 go.mod:
 	GOOS=linux GOARCH=arm64 docker-compose run --rm go mod init github.com/munkyboy/rpi-music/amp-httpd
@@ -16,3 +16,9 @@ clean:
 
 fmt:
 	docker-compose run --rm go fmt .
+
+DEPLOY_HOST=pi-music.local
+deploy: target/amp-httpd-rpi
+	@echo "deploying amp-httpd-rpi to $(DEPLOY_HOST)"
+	scp $< $(DEPLOY_HOST):~/amp-httpd-rpi
+	ssh $(DEPLOY_HOST) "sudo systemctl stop amp && sudo mv ~/amp-httpd-rpi /usr/local/bin/amp-httpd-rpi && sudo systemctl start amp"
