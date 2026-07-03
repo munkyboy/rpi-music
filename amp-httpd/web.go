@@ -164,6 +164,9 @@ func handleSetAmpPower(amp *Amp) echo.HandlerFunc {
 		if err := cmd.Run(); err != nil {
 			return echo.NewHTTPError(http.StatusInternalServerError, err.Error())
 		}
+		// This toggled amp power outside the serial layer, so drop any cached
+		// state; the next read will re-query the amp.
+		amp.InvalidateCache()
 		// run an arbitrary command to flush the initial prompt from the serial device
 		amp.GetPower(11)
 		return c.String(http.StatusOK, "ok\n")
