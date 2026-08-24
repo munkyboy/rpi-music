@@ -3,7 +3,7 @@
 
 target/librespot: Dockerfile-librespot
 	@-mkdir -p target
-	docker build --load -t librespot-arm64 -f Dockerfile-librespot .
+	docker build --pull --load -t librespot-arm64 -f Dockerfile-librespot .
 	@-docker rm -f librespot-arm64 &> /dev/null
 	docker create --name librespot-arm64 librespot-arm64
 	docker cp librespot-arm64:/opt/src/librespot/target/aarch64-unknown-linux-gnu/release/librespot ./target/librespot
